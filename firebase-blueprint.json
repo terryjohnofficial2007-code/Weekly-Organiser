@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "Activity": {
+      "title": "Activity",
+      "description": "A scheduled or recurring weekly planner task belonging to a single signed-in user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the task.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the task owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title shown on the planner card.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "day": {
+          "type": "string",
+          "description": "Day of the week this task is scheduled on.",
+          "enum": [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "Task category.",
+          "enum": ["Work", "Study", "Personal", "Fitness", "General"]
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Optional HH:MM start time.",
+          "maxLength": 10
+        },
+        "endTime": {
+          "type": "string",
+          "description": "Optional HH:MM end time.",
+          "maxLength": 10
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Task duration in minutes."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional task notes.",
+          "maxLength": 1000
+        },
+        "subtasks": {
+          "type": "array",
+          "description": "Bounded checklist of up to 30 sub-steps."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task is completed."
+        },
+        "recurring": {
+          "type": "boolean",
+          "description": "Whether the task repeats weekly."
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Client creation epoch timestamp."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time."
+        }
+      },
+      "required": ["id", "ownerId", "title", "day", "category", "completed", "serverUpdatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Private user planner settings, profile avatar, streak history, and progress records.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the preferences owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Custom planner heading.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Compressed profile picture Data URL or avatar URL.",
+          "maxLength": 200000
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred color mode.",
+          "enum": ["light", "dark", "system"]
+        },
+        "streakSettings": {
+          "type": "object",
+          "description": "Streak targets, mode, weekend protection, and shields."
+        },
+        "streakHistory": {
+          "type": "object",
+          "description": "Map of YYYY-MM-DD date keys to daily completion and focus records."
+        },
+        "progressState": {
+          "type": "object",
+          "description": "Centralized focus sessions, weekly snapshots, challenges, badges, and Hall of Progress entries."
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Client sync epoch timestamp."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time."
+        }
+      },
+      "required": ["ownerId", "serverUpdatedAt"]
+    }
+  },
+  "firestore": {
+    "/artifacts/weekly-planner/users/{userId}/activities/{activityId}": {
+      "schema": {
+        "$ref": "#/entities/Activity"
+      },
+      "description": "Per-user weekly planner tasks owned strictly by {userId}."
+    },
+    "/artifacts/weekly-planner/users/{userId}/meta/preferences": {
+      "schema": {
+        "$ref": "#/entities/UserPreferences"
+      },
+      "description": "Private per-user preferences, avatar, streak history, and progress summary owned strictly by {userId}."
+    }
+  }
+}

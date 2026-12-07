@@ -1,0 +1,6 @@
+{
+  "name": "Weekly Planner Pro",
+  "description": "Weekly task planner with accurate countdown timers, audio alarms, streak variations, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

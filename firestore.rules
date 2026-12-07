@@ -1,0 +1,137 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global security helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        isValidId(userId) &&
+        request.auth.uid == userId;
+    }
+
+    // Validation blueprint: Activity
+    function isValidActivity(data, userId, activityId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'day', 'category', 'completed', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'day', 'category',
+          'startTime', 'endTime', 'durationMinutes', 'notes',
+          'subtasks', 'completed', 'recurring', 'createdAt', 'serverUpdatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.id == activityId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] &&
+        data.category in ['Work', 'Study', 'Personal', 'Fitness', 'General'] &&
+        data.completed is bool &&
+        data.serverUpdatedAt == request.time &&
+        (!('startTime' in data) || (data.startTime is string && data.startTime.size() <= 10)) &&
+        (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 10)) &&
+        (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 1440)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('recurring' in data) || data.recurring is bool) &&
+        (!('createdAt' in data) || data.createdAt is number) &&
+        (!('subtasks' in data) || (
+          data.subtasks is list &&
+          data.subtasks.size() <= 30 &&
+          (data.subtasks.size() == 0 || data.subtasks[0] is map)
+        ));
+    }
+
+    // Validation blueprint: UserPreferences
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll(['ownerId', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'avatar', 'theme',
+          'streakSettings', 'streakHistory', 'progressState',
+          'updatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.serverUpdatedAt == request.time &&
+        (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 64)) &&
+        (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 200000)) &&
+        (!('theme' in data) || data.theme in ['light', 'dark', 'system']) &&
+        (!('updatedAt' in data) || data.updatedAt is number) &&
+        (!('streakSettings' in data) || (
+          data.streakSettings is map &&
+          (!('frozenDates' in data.streakSettings) || (
+            data.streakSettings.frozenDates is list &&
+            data.streakSettings.frozenDates.size() <= 365 &&
+            (data.streakSettings.frozenDates.size() == 0 || data.streakSettings.frozenDates[0] is string)
+          ))
+        )) &&
+        (!('streakHistory' in data) || (data.streakHistory is map && data.streakHistory.keys().size() <= 2000)) &&
+        (!('progressState' in data) || data.progressState is map);
+    }
+
+    // User planner tasks
+    match /artifacts/weekly-planner/users/{userId}/activities/{activityId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(activityId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(activityId) &&
+        isValidActivity(incoming(), userId, activityId);
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(activityId) &&
+        isValidActivity(incoming(), userId, activityId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        (!('createdAt' in existing()) || ('createdAt' in incoming() && incoming().createdAt == existing().createdAt)) &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'serverUpdatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'day', 'category', 'startTime', 'endTime', 'durationMinutes',
+            'notes', 'subtasks', 'completed', 'recurring', 'serverUpdatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(activityId) && existing().ownerId == request.auth.uid;
+    }
+
+    // User private preferences, avatar, streak history & progress
+    match /artifacts/weekly-planner/users/{userId}/meta/preferences {
+      allow get: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) && isValidPreferences(incoming(), userId);
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidPreferences(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'avatar', 'theme', 'streakSettings', 'streakHistory',
+            'progressState', 'updatedAt', 'serverUpdatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+  }
+}
